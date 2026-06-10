@@ -174,6 +174,15 @@ const disassemblySetPcButton = document.getElementById("disassembly-set-pc-butto
 const disassemblyRunHereButton = document.getElementById("disassembly-run-here-button");
 const emulatorLayout = document.querySelector(".emulator-layout");
 const infoPanel = document.querySelector(".info-panel");
+const regDPEditor = document.getElementById("reg-dp-editor");
+const applyRegDPButton = document.getElementById("apply-reg-dp-button");
+const memAddressInput = document.getElementById("mem-address");
+const memPrevButton = document.getElementById("mem-prev");
+const memNextButton = document.getElementById("mem-next");
+const memGotoROMButton = document.getElementById("mem-goto-rom");
+const memGotoRAMButton = document.getElementById("mem-goto-ram");
+const memGotoIOButton = document.getElementById("mem-goto-io");
+const memoryView = document.getElementById("memory-view");
 
 screen.width = WIDTH * SCALE;
 screen.height = HEIGHT * SCALE;
@@ -539,6 +548,130 @@ function currentIValue() {
 
 function currentDPValue() {
   return (reg8At(0x11c) | (reg8At(0x11e) << 8)) & 0xffff;
+}
+
+// ── Memory viewer ──────────────────────────────────────────────────────────
+const MEM_ROWS = 8;
+const MEM_COLS = 16;
+const MEM_PAGE = MEM_ROWS * MEM_COLS;
+let memViewBase = 0x5000;
+let memViewBuilt = false;
+
+function memRegionClass(address) {
+  if (address < 0x4000) return "mem-rom";
+  if (address >= 0x5000 && address < 0x7000) return "mem-ram";
+  return "mem-io";
+}
+
+function isMemWritable(address) {
+  return address >= 0x5000 && address < 0x7000;
+}
+
+function buildMemoryView() {
+  memoryView.innerHTML = "";
+  for (let r = 0; r < MEM_ROWS; r++) {
+    const row = document.createElement("div");
+    row.className = "memory-row";
+
+    const addrSpan = document.createElement("span");
+    addrSpan.className = "memory-row-addr";
+    row.appendChild(addrSpan);
+
+    const hexGroup = document.createElement("span");
+    hexGroup.className = "memory-row-hex";
+
+    for (let c = 0; c < MEM_COLS; c++) {
+      const byteSpan = document.createElement("span");
+      byteSpan.className = "mem-byte";
+      byteSpan.dataset.mr = String(r);
+      byteSpan.dataset.mc = String(c);
+      byteSpan.addEventListener("click", () => startMemByteEdit(byteSpan, r, c));
+      hexGroup.appendChild(byteSpan);
+    }
+
+    const asciiSpan = document.createElement("span");
+    asciiSpan.className = "memory-row-ascii";
+
+    row.appendChild(hexGroup);
+    row.appendChild(asciiSpan);
+    memoryView.appendChild(row);
+  }
+  memViewBuilt = true;
+}
+
+function updateMemoryView() {
+  if (!state.ready || !state.romLoaded || !memViewBuilt) return;
+
+  const rows = memoryView.querySelectorAll(".memory-row");
+  rows.forEach((row, r) => {
+    const rowBase = (memViewBase + r * MEM_COLS) & 0xffff;
+    const addrSpan = row.querySelector(".memory-row-addr");
+    if (addrSpan) addrSpan.textContent = hex(rowBase, 4) + ":";
+
+    let ascii = "";
+    const bytes = row.querySelectorAll(".mem-byte");
+    bytes.forEach((span, c) => {
+      if (span.querySelector("input")) { ascii += "·"; return; }
+      const addr = (rowBase + c) & 0xffff;
+      const val = ModuleRef._emulator_debug_byte(addr);
+      const cls = memRegionClass(addr);
+      span.className = `mem-byte ${cls}`;
+      span.textContent = hex(val, 2);
+      ascii += val >= 0x20 && val < 0x7f ? String.fromCharCode(val) : "·";
+    });
+
+    const asciiSpan = row.querySelector(".memory-row-ascii");
+    if (asciiSpan) asciiSpan.textContent = ascii;
+  });
+
+  if (document.activeElement !== memAddressInput) {
+    memAddressInput.value = hex(memViewBase, 4);
+  }
+}
+
+function startMemByteEdit(span, r, c) {
+  if (!state.ready || !state.romLoaded) return;
+  const addr = (memViewBase + r * MEM_COLS + c) & 0xffff;
+  if (!isMemWritable(addr)) return;
+  if (span.querySelector("input")) return;
+
+  const current = hex(ModuleRef._emulator_debug_byte(addr), 2);
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.className = "mem-byte-input";
+  inp.maxLength = 2;
+  inp.value = current;
+
+  const commit = () => {
+    const v = parseHex(inp.value, 2);
+    if (v != null) ModuleRef._emulator_memory_write(addr, v);
+    if (span.contains(inp)) span.removeChild(inp);
+    updateMemoryView();
+  };
+
+  span.textContent = "";
+  span.appendChild(inp);
+  inp.focus();
+  inp.select();
+  inp.addEventListener("blur", commit);
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); commit(); }
+    if (e.key === "Escape") {
+      if (span.contains(inp)) span.removeChild(inp);
+      updateMemoryView();
+    }
+    e.stopPropagation();
+  });
+}
+
+function navigateMemory(delta) {
+  memViewBase = (memViewBase + delta * MEM_PAGE + 0x10000) & 0xffff;
+  updateMemoryView();
+}
+
+function jumpMemoryTo(address) {
+  memViewBase = address & 0xffff;
+  updateMemoryView();
 }
 
 function add4Address(base, offset = 0) {
@@ -1514,6 +1647,7 @@ function updateDebugger() {
     regAEditor.value = "00";
     regIEditor.value = "000";
     regSPEditor.value = "0";
+    regDPEditor.value = "0000";
     breakpointStatus.textContent = "Off";
     breakpointCountText.textContent = "0";
     pcEditor.value = "0000";
@@ -1524,6 +1658,8 @@ function updateDebugger() {
     applyRegIButton.disabled = true;
     regSPEditor.disabled = true;
     applyRegSPButton.disabled = true;
+    regDPEditor.disabled = true;
+    applyRegDPButton.disabled = true;
     applyPcButton.disabled = true;
     setBreakpointButton.disabled = true;
     clearBreakpointsButton.disabled = true;
@@ -1553,7 +1689,10 @@ function updateDebugger() {
   syncInputValue(regAEditor, hex(reg8At(0x0ff), 2), !editable);
   syncInputValue(regIEditor, `${hex(reg4At(0x102), 1)}${hex(reg8At(0x100), 2)}`, !editable);
   syncInputValue(regSPEditor, hex(reg4At(0x118), 1), !editable);
+  syncInputValue(regDPEditor, hex(currentDPValue(), 4), !editable);
+  applyRegDPButton.disabled = !editable;
   breakpointStatus.textContent = ModuleRef._emulator_breakpoint_at_pc() ? "On" : "Off";
+  updateMemoryView();
   breakpointCountText.textContent = String(breakpoints.length);
   debugStatusText.textContent = statusText || (ModuleRef._emulator_error_stop() ? "Execution halted on error" : "No debug message");
   opcodePreview.textContent = opcodeBytes.join(" ");
@@ -2128,6 +2267,11 @@ function commitFocusedDebuggerEdit() {
     return;
   }
 
+  if (activeElement === regDPEditor) {
+    applyRegisterDP();
+    return;
+  }
+
   if (activeElement === pcEditor) {
     applyProgramCounter();
     return;
@@ -2201,6 +2345,22 @@ function applyRegisterSP() {
   setStatus(`SP set to ${hex(value, 1)}`);
 }
 
+function applyRegisterDP() {
+  if (!debuggerEditable()) return;
+  const value = parseHex(regDPEditor.value, 4);
+  if (value == null) {
+    setStatus("Enter a valid 4-digit DP value");
+    updateDebugger();
+    return;
+  }
+
+  // DP = reg[0x11C>>1] (low byte) | reg[0x11E>>1] << 8 (high byte)
+  ModuleRef._emulator_set_register_byte(0x11c, value & 0xff);
+  ModuleRef._emulator_set_register_byte(0x11e, (value >> 8) & 0xff);
+  updateDebugger();
+  setStatus(`DP set to ${hex(value, 4)}`);
+}
+
 function toggleBreakpointAtInput() {
   if (!debuggerEditable()) return;
   const address = parseHex(breakpointAddressInput.value, 4);
@@ -2240,6 +2400,68 @@ function applyRegisterNibble(input) {
   updateProgramCounter();
   updateDebugger();
   setStatus(`Register nibble ${hex(index, 3)} set to ${hex(value, 1)}`);
+}
+
+function handleDebugShortcuts(event) {
+  if (!state.ready || !state.romLoaded) return false;
+
+  // Don't steal shortcuts when typing in an input (unless it's in the disassembly)
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return false;
+
+  switch (event.key) {
+    case "F5":
+      event.preventDefault();
+      commitFocusedDebuggerEdit();
+      setRunning(!state.running);
+      return true;
+    case "F8":
+      event.preventDefault();
+      if (!state.running) {
+        commitFocusedDebuggerEdit();
+        clearRunToAddressState();
+        resetThrottleClock();
+        ModuleRef._emulator_step_instruction();
+        updateProgramCounter();
+        updateDebugger();
+        drawScreen();
+        syncControls();
+        setStatus("Step (F8)");
+      }
+      return true;
+    case "F10":
+      event.preventDefault();
+      commitFocusedDebuggerEdit();
+      clearRunToAddressState();
+      ModuleRef._emulator_step_over();
+      state.running = true;
+      syncControls();
+      updateDebugger();
+      setStatus("Step over (F10)");
+      return true;
+    case "F2":
+      event.preventDefault();
+      ModuleRef._emulator_toggle_breakpoint_pc();
+      persistCurrentBreakpoints();
+      updateDebugger();
+      setStatus(`Breakpoint at PC ${ModuleRef._emulator_breakpoint_at_pc() ? "enabled" : "disabled"} (F2)`);
+      return true;
+  }
+
+  // Disassembly keyboard navigation (arrow keys when debugger is focused)
+  if (state.debuggerVisible && (event.key === "ArrowUp" || event.key === "ArrowDown" || event.key === "PageUp" || event.key === "PageDown")) {
+    const focused = document.activeElement;
+    if (focused && (focused.closest(".disassembly-view") || focused === disassemblyView)) {
+      event.preventDefault();
+      const delta = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : event.key === "PageUp" ? -10 : 10;
+      const base = state.disassemblyFocusPc ?? (ModuleRef._emulator_program_counter() & 0xffff);
+      const next = (base + delta * 2 + 0x10000) & 0xffff;
+      setDisassemblySelectedAddress(next);
+      updateDebugger();
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function installEventHandlers() {
@@ -2427,11 +2649,41 @@ function installEventHandlers() {
     logSnapshot("Breakpoint toggled at PC");
   });
 
-  window.addEventListener("keydown", (event) => handleKeyboard(event, true));
+  window.addEventListener("keydown", (event) => {
+    if (handleDebugShortcuts(event)) return;
+    handleKeyboard(event, true);
+  });
   window.addEventListener("keyup", (event) => handleKeyboard(event, false));
   window.addEventListener("blur", () => {
     activeKeys.forEach((binding) => setKeyState(binding, false));
     activeKeys.clear();
+  });
+
+  applyRegDPButton.addEventListener("click", applyRegisterDP);
+  regDPEditor.addEventListener("blur", applyRegisterDP);
+  regDPEditor.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    applyRegisterDP();
+  });
+
+  memPrevButton.addEventListener("click", () => navigateMemory(-1));
+  memNextButton.addEventListener("click", () => navigateMemory(1));
+  memGotoROMButton.addEventListener("click", () => jumpMemoryTo(0x0000));
+  memGotoRAMButton.addEventListener("click", () => jumpMemoryTo(0x5000));
+  memGotoIOButton.addEventListener("click", () => jumpMemoryTo(0x0100));
+
+  memAddressInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const addr = parseHex(memAddressInput.value, 4);
+    if (addr != null) jumpMemoryTo(addr);
+    else updateMemoryView();
+  });
+  memAddressInput.addEventListener("blur", () => {
+    const addr = parseHex(memAddressInput.value, 4);
+    if (addr != null) jumpMemoryTo(addr);
+    else updateMemoryView();
   });
 }
 
@@ -2447,6 +2699,7 @@ function bootModule() {
   state.stateSize = ModuleRef._emulator_state_size();
   state.registersPtr = ModuleRef._emulator_registers_ptr();
   state.stackPtr = ModuleRef._emulator_stack_ptr();
+  buildMemoryView();
   syncDebuggerVisibility();
   syncControls();
   updateProgramCounter();

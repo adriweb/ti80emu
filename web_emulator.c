@@ -272,6 +272,13 @@ int emulator_lcd_opa2(void) {
 }
 
 EMU_EXPORT
+void emulator_memory_write(uint16_t address, uint8_t value) {
+	if(address >= 0x5000 && address < 0x7000) {
+		RAM[address - 0x5000] = value;
+	}
+}
+
+EMU_EXPORT
 unsigned emulator_reset_count(void) {
 	return resetCount();
 }

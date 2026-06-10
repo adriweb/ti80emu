@@ -945,6 +945,113 @@ button.key.nav[data-key-id='8'], button.key.nav[data-key-id='13'] {
   align-content: start;
 }
 
+.memory-panel {
+  margin-bottom: 10px;
+}
+
+.memory-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.memory-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mem-addr-input {
+  width: 5ch;
+  text-align: center;
+}
+
+.mem-region-btn {
+  font-size: 0.65rem !important;
+  padding: 3px 7px !important;
+  min-height: 0 !important;
+}
+
+.memory-hex-view {
+  font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.68rem;
+  line-height: 1.7;
+  overflow-x: auto;
+}
+
+.memory-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.memory-row-addr {
+  color: var(--muted);
+  min-width: 5ch;
+  user-select: none;
+}
+
+.memory-row-hex {
+  display: flex;
+  gap: 3px;
+}
+
+.memory-row-ascii {
+  color: var(--muted);
+  letter-spacing: 0.04em;
+  border-left: 1px solid var(--border);
+  padding-left: 6px;
+}
+
+.mem-byte {
+  min-width: 2ch;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 0 2px;
+  transition: background 80ms;
+}
+
+.mem-byte.mem-rom {
+  color: var(--muted);
+  cursor: default;
+}
+
+.mem-byte.mem-ram {
+  color: var(--ink);
+}
+
+.mem-byte.mem-io {
+  color: #7a5530;
+}
+
+.mem-byte:not(.mem-rom):hover {
+  background: rgba(39, 99, 93, 0.15);
+}
+
+.mem-byte-input {
+  width: 2ch;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--accent-deep);
+  text-align: center;
+  outline: none;
+  padding: 0;
+}
+
+.debug-hint {
+  font-size: 0.62rem;
+  color: var(--muted);
+  font-weight: normal;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .breakpoint-panel {
   margin-bottom: 10px;
 }

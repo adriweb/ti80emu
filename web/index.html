@@ -163,6 +163,29 @@
               <span class="debug-label">Breakpoints</span>
               <code id="breakpoint-count">0</code>
             </div>
+            <div>
+              <span class="debug-label">DP</span>
+              <div class="debug-field-row">
+                <input id="reg-dp-editor" type="text" inputmode="text" autocomplete="off" spellcheck="false" value="0000">
+                <button id="apply-reg-dp-button" type="button">Save</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="memory-panel">
+            <div class="memory-toolbar">
+              <span class="debug-label">Memory <span class="debug-hint">(click RAM byte to edit)</span></span>
+              <div class="memory-nav">
+                <button id="mem-prev" class="debug-toolbar-button" type="button" title="Previous page">&#9664;</button>
+                <input id="mem-address" class="debug-input mem-addr-input" type="text" inputmode="text"
+                       autocomplete="off" spellcheck="false" value="5000" title="Jump to address (hex)">
+                <button id="mem-next" class="debug-toolbar-button" type="button" title="Next page">&#9654;</button>
+                <button id="mem-goto-rom" class="debug-toolbar-button mem-region-btn" type="button">ROM</button>
+                <button id="mem-goto-ram" class="debug-toolbar-button mem-region-btn" type="button">RAM</button>
+                <button id="mem-goto-io" class="debug-toolbar-button mem-region-btn" type="button">I/O</button>
+              </div>
+            </div>
+            <div id="memory-view" class="memory-hex-view"></div>
           </div>
 
           <div class="breakpoint-panel">
